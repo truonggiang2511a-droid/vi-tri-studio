@@ -49,39 +49,17 @@ export function xuatStart(app, res) {
   };
 }
 
-// Lý do ngắn ghi vào lượt xuất bị huỷ trên máy chủ (vt_export_abort2 — trang quản trị đọc ra cho Giang, 30/11):
-// 'van <tiến độ> <máy> <khổ>' = văng giữa chừng, 'tat <tiến độ>' = khách tự tắt / rời trang.
-const LAST = 'vitri.xuatLast';
-export function crashWhy(r) {
-  if (!r || !r.t) return '';
-  const p = `${Math.round(r.pct || 0)}%`;
-  return r.hide ? `tat ${p}` : `van ${p} ${r.dev || '?'} ${r.res || ''}${r.bg ? ' chuyen-app' : ''}`.trim();
-}
-// Lần xuất không xong gần nhất (≤ 2 ngày) của app cũ — để account.js ghi lý do khi huỷ giữ chỗ còn sót
-export function lastCrash() {
-  for (const k of [KEY, LAST]) {
-    try {
-      const r = JSON.parse(localStorage.getItem(k) || 'null');
-      if (r && r.t && !r.app && Date.now() - r.t < 2 * 86400000 && (k === LAST || Date.now() - (r.beat || r.t) >= 15000)) return r;
-    } catch { /* bỏ qua */ }
-  }
-  return null;
-}
-
-// Gọi lúc mở app: dấu còn lại từ lần trước = lần xuất đó không kết thúc bình thường. Trả lại dấu đó (null nếu không có)
-// để app cũ đổi sang bản xuất nhẹ sau khi điện thoại văng (30/11).
+// Gọi lúc mở app: dấu còn lại từ lần trước = lần xuất đó không kết thúc bình thường
 export function xuatCheckCrash() {
   let r = null;
   try { r = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* bỏ qua */ }
-  if (!r || !r.t) return null;
-  if (Date.now() - (r.beat || r.t) < 15000) return null;   // tab khác đang xuất (nhịp còn mới) → để yên
+  if (!r || !r.t) return;
+  if (Date.now() - (r.beat || r.t) < 15000) return;   // tab khác đang xuất (nhịp còn mới) → để yên
   drop();
-  if (Date.now() - r.t > 2 * 86400000) return null;   // dấu quá cũ: bỏ
-  try { localStorage.setItem(LAST, JSON.stringify(r)); } catch { /* bỏ qua */ }
+  if (Date.now() - r.t > 2 * 86400000) return;   // dấu quá cũ: bỏ
   const app = r.app || '';
-  if (r.hide) { funnel(`${app}xr_${r.dev}_${r.res}`, true); return r; }
+  if (r.hide) { funnel(`${app}xr_${r.dev}_${r.res}`, true); return; }
   const b = [25, 50, 75, 95].find(x => (r.pct || 0) < x) ?? 100;
   funnel(`${app}xv_${r.dev}_${r.res}_${b}`, true);
   if (r.bg) funnel(`${app}xv_bg_${r.dev}`, true);
-  return r;
 }

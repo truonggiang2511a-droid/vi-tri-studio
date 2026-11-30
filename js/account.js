@@ -3,7 +3,6 @@
 import qrcode from 'qrcode-generator';
 import { track, firstSource, funnel } from './track.js';
 import { deviceId, fingerprint } from './device.js';
-import { crashWhy, lastCrash } from './xuatlog.js';
 
 import { SB_URL, SB_KEY } from './sb.js';
 export { SB_URL, SB_KEY };
@@ -340,9 +339,9 @@ const liveIds = new Set();               // lượt xuất đang chạy ở tran
 const pendGet = () => { try { const a = JSON.parse(localStorage.getItem(PEND_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 const pendSet = a => { try { if (a.length) localStorage.setItem(PEND_KEY, JSON.stringify(a.slice(-20))); else localStorage.removeItem(PEND_KEY); } catch { /* bỏ qua */ } };
 const pendDrop = id => pendSet(pendGet().filter(e => e.id !== id));
-function pendMark(id, st, why = '') {
+function pendMark(id, st) {
   const a = pendGet(), x = a.find(e => e.id === id);
-  if (x) { if (x.st === 'done') return; x.st = st; x.t = Date.now(); if (why) x.why = why; } else a.push({ id, st, t: Date.now(), ...(why ? { why } : {}) });
+  if (x) { if (x.st === 'done') return; x.st = st; x.t = Date.now(); } else a.push({ id, st, t: Date.now() });
   pendSet(a);
 }
 // Tab khác đang xuất (dấu nhịp của xuatlog.js còn mới) → không huỷ lượt đang chạy của tab đó
@@ -359,9 +358,7 @@ async function settleExport(id) {
       if (r?.profile) { S.profile = r.profile; if (r.redo) S.redo = r.redo; if (r.until) S.reexportUntil = r.until; emit(); }
       return r;
     }
-    // 30/11: ghi kèm lý do (văng / lỗi / huỷ) cho trang quản trị; máy chủ chưa có hàm mới → hàm cũ như trước
-    try { await rpc('vt_export_abort2', { p_token: S.token, p_id: id, p_reason: (e.why || 'dung').slice(0, 80) }); }
-    catch (err) { if (err?.hint === 'AUTH' || err?.hint === 'NET' || /đăng nhập/i.test(err?.message || '')) throw err; await rpc('vt_export_abort', { p_token: S.token, p_id: id }); }
+    await rpc('vt_export_abort', { p_token: S.token, p_id: id });
     pendDrop(id);
   } catch { if (Date.now() - e.t > 3 * 86400000) pendDrop(id); /* mạng lỗi / chưa đăng nhập: giữ lại, gửi lần sau */ }
   return null;
@@ -375,7 +372,7 @@ export async function flushExports() {
     for (const e of pendGet()) {
       if (e.st === 'run') {
         if (liveIds.has(e.id) || (other && Date.now() - e.t < 30 * 60000)) continue;
-        pendMark(e.id, 'abort', crashWhy(lastCrash()) || 'dung');   // văng / tắt trang giữa chừng: không có video → không tính lượt
+        pendMark(e.id, 'abort');   // văng / tắt trang giữa chừng: không có video → không tính lượt
       }
       await settleExport(e.id);
     }
@@ -390,11 +387,11 @@ export async function exportOk(gate) {
   return Promise.race([settleExport(id), new Promise(r => setTimeout(() => r(null), 6000))]);
 }
 // Xuất lỗi / huỷ → bỏ giữ chỗ, không tính lượt
-export function exportFail(gate, why = '') {
+export function exportFail(gate) {
   const id = gate?.export_id;
   if (!id) return;
   liveIds.delete(id);
-  pendMark(id, 'abort', why);
+  pendMark(id, 'abort');
   settleExport(id);
 }
 

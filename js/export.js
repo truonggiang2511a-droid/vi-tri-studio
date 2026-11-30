@@ -148,11 +148,13 @@ export async function preloadTiles(tl, scale, cache, onProgress, signal) {
   return list.length;
 }
 
-// Bitrate cao: ảnh vệ tinh + máy lia liên tục rất nhiều chi tiết; 0,1 bit/điểm ảnh (~6 Mbps ở 1080p) làm video nhoè,
-// lên Zalo/Facebook bị nén thêm lần nữa càng mờ. 0,23 bit/điểm ảnh ≈ 14 Mbps ở 1080p (khách góp ý 24/10).
-const BPP = 0.23;
+// Bitrate: 0,1 bit/điểm ảnh (~6 Mbps ở 1080p) làm video nhoè (khách góp ý 24/10) → 0,23 (~14 Mbps) thì file quá nặng
+// (100 giây ≈ 175 MB, khách góp ý 30/11 khó gửi Zalo). 30/11: 0,15 ≈ 9,3 Mbps ở 1080p/30 — vẫn ở chế độ chất lượng + VBR.
+// 60 hình/giây (AI đạo diễn) KHÔNG nhân đôi bitrate: hình kề nhau gần giống hệt nên chỉ cần thêm ~25%
+// (trước 30/11 nhân đủ 2 lần ≈ 28 Mbps).
+const BPP = 0.15;
 async function pickVideoCodec(w, h, fps) {
-  const bitrate = Math.round(w * h * fps * BPP);
+  const bitrate = Math.round(w * h * Math.min(fps, 30) * BPP * (fps > 30 ? 1.25 : 1));
   const tries = [['avc', 'avc1.640028'], ['avc', 'avc1.4d0028'], ['avc', 'avc1.42e028'], ['avc', 'avc1.640032'], ['avc', 'avc1.42e032'],
     // Máy tính không có H.264 (Linux): dùng VP9 trong MP4 (điện thoại luôn có H.264)
     ['vp9', 'vp09.00.40.08']];
@@ -417,7 +419,7 @@ export async function exportRealtime({ tl, width, height, fps = 30, cache, audio
   const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4',
     'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   const mimeType = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
-  const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 160_000 });
+  const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 9_000_000, audioBitsPerSecond: 160_000 });
   const chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   const stopped = new Promise(r => (rec.onstop = r));
