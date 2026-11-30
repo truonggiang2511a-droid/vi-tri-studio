@@ -45,6 +45,15 @@
   .fun-step em { font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--focus); }
   .fun-step.money { border-color: var(--accent); }
   .mini-bar { display: inline-block; height: 8px; border-radius: 4px; background: var(--accent); vertical-align: middle; margin-left: 8px; }
+  .xhist { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+  .x-sum { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 13.5px; }
+  .x-sum b { font: 700 16px var(--mono); }
+  .x-sum em { font-style: normal; color: var(--muted); font-size: 12.5px; }
+  .x-sum .x-bad b { color: var(--pin); }
+  .x-list { margin-top: 8px; font-size: 13px; }
+  .x-list summary { cursor: pointer; color: var(--muted); }
+  .x-list ul { margin: 6px 0 0; padding-left: 18px; max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
+  .x-list .x-fail { color: var(--pin); }
   .edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .card h2 { margin: 0; font-size: 16px; }
@@ -138,7 +147,7 @@
         <input id="userQ" class="input" type="search" placeholder="Tìm SĐT, email, tên">
         <button id="userReload" class="btn btn-quiet" type="button">Tải lại</button>
       </div>
-      <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Khách</th><th>Lượt</th><th>Không giới hạn tới</th><th>Đã xuất</th><th>Đã trả</th><th>Giới thiệu</th><th>Tham gia</th><th>Trạng thái</th><th></th></tr></thead><tbody id="userRows"></tbody></table></div>
+      <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Khách</th><th>Lượt</th><th>Không giới hạn tới</th><th title="Số lần xuất xong, gồm cả xuất lại miễn phí. Bấm Sửa để xem lượt đã trừ.">Xuất xong</th><th>Đã trả</th><th>Giới thiệu</th><th>Tham gia</th><th>Trạng thái</th><th></th></tr></thead><tbody id="userRows"></tbody></table></div>
     </section>
 
     <section data-pane="payments" hidden>

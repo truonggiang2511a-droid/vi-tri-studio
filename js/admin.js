@@ -180,8 +180,10 @@ function openUserEdit(id) {
       <button class="btn btn-quiet" type="button" data-do="${u.status === 'active' ? 'lock' : 'unlock'}">${u.status === 'active' ? 'Khoá tài khoản' : 'Mở khoá'}</button>
     </div>
     <p class="hint" data-f="msg" style="margin-top:8px"></p>
+    <div class="xhist" data-f="hist"><p class="hint">Đang tải lịch sử lượt & xuất video…</p></div>
   </td></tr>`);
   const er = row.nextElementSibling;
+  loadExportHistory(u, er.querySelector('[data-f="hist"]'));
   er.addEventListener('click', async e => {
     const b = e.target.closest('button[data-do]');
     if (!b) return;
@@ -212,6 +214,65 @@ function openUserEdit(id) {
     } catch (err) { msg.textContent = err.message; }
     finally { b.disabled = false; }
   });
+}
+
+// ---------- Lịch sử lượt & xuất video của 1 khách (30/11) ----------
+// Để Giang giải thích nhanh cho khách: đã cộng bao nhiêu lượt, trừ bao nhiêu, xuất xong mấy video, mấy lần xuất KHÔNG xong
+// (văng / lỗi / huỷ — không trừ lượt). Lý do văng do app ghi từ 30/11 (vt_export_abort2), trước đó chỉ ghi "dừng giữa chừng".
+const DEV = { ip: 'iPhone', an: 'Android', any: 'Android ít RAM', pc: 'máy tính' };
+function failWhy(note) {
+  const r = String(note || '').replace(/^abort:?/, '').trim();
+  if (!r) return 'Dừng giữa chừng (văng / tắt trang)';
+  let m = r.match(/^van (\S+) (\w+) (\d+)/);
+  if (m) return `Máy văng khi xuất được ${m[1]} (${DEV[m[2]] || m[2]}, ${m[3]}p)`;
+  m = r.match(/^tat (\S+)/);
+  if (m) return `Khách tắt / rời trang lúc ${m[1]}`;
+  if (r === 'huy') return 'Khách bấm huỷ';
+  if (r === 'dung') return 'Dừng giữa chừng (văng / tắt trang)';
+  if (r.startsWith('loi')) return 'Báo lỗi: ' + r.replace(/^loi:?\s*/, '');
+  return r;
+}
+function exportStory(u, h) {
+  const live = h.unlimited_until && new Date(h.unlimited_until) > Date.now();
+  const paidDone = h.done - h.done_free;
+  const lines = [
+    `Chào ${u.name ? 'anh/chị ' + u.name : 'anh/chị'}, em kiểm tra tài khoản ${u.login} trên Vị Trí Studio như sau:`,
+    `• Tổng lượt đã cộng: ${h.added} lượt (gồm lượt dùng thử, lượt mua${h.removed ? `; đã điều chỉnh bớt ${h.removed}` : ''}).`,
+    `• Đã trừ ${h.charged} lượt${h.charged_tts ? ` (trong đó ${h.charged_tts} lượt trừ lúc tạo giọng theo cách tính cũ trước 25/11)` : ''}.`,
+    `• Xuất xong ${h.done} video cho ${h.houses || '?'} căn: ${paidDone} lần trừ lượt, ${h.done_free} lần xuất lại miễn phí (sửa căn trong vòng vài giờ sau lần xuất đầu không trừ thêm).`,
+  ];
+  if (h.fail) lines.push(`• ${h.fail} lần xuất KHÔNG xong (máy văng / lỗi / huỷ): app KHÔNG trừ lượt những lần này.`);
+  lines.push(live ? `• Hiện đang dùng gói không giới hạn tới ${fmt(h.unlimited_until)}.` : `• Hiện còn ${h.credits} lượt.`);
+  if (h.fail7) lines.push('Nếu điện thoại hay văng khi xuất: anh/chị tắt bớt app khác, giữ màn hình sáng, chọn chất lượng 720p; hoặc đăng nhập cùng tài khoản trên máy tính để xuất nhanh và ổn định hơn ạ.');
+  return lines.join('\n');
+}
+async function loadExportHistory(u, box) {
+  if (!box) return;
+  try {
+    const h = await call('vt_admin_user_exports', { p_user: u.id });
+    const ev = (h.events || []).slice(0, 30).map(e => {
+      const at = fmt(e.at), loc = e.lat ? ` <span class="muted">· ${e.lat},${e.lng}</span>` : '';
+      if (e.t === 'grant') return `<li>${at} — <b>+${e.cr}</b> ${esc(e.note || 'Cộng lượt')}</li>`;
+      if (e.t === 'fail') return `<li class="x-fail">${at} — ❌ Xuất không xong, không trừ lượt: ${esc(failWhy(e.note))}${loc}</li>`;
+      return `<li>${at} — ✅ ${esc(e.note || 'Xuất video')}${e.ch && e.cr > 0 ? ` <b>−${e.cr}</b>` : ' <span class="muted">(không trừ)</span>'}${loc}</li>`;
+    }).join('');
+    box.innerHTML = `<div class="x-sum">
+        <span><b>${h.added}</b> lượt đã cộng</span><span><b>${h.charged}</b> lượt đã trừ</span>
+        <span><b>${h.done}</b> lần xuất xong <em>(${h.done - h.done_free} trừ lượt · ${h.done_free} xuất lại miễn phí · ${h.houses} căn)</em></span>
+        <span class="${h.fail7 ? 'x-bad' : ''}"><b>${h.fail}</b> lần xuất không xong <em>(7 ngày: ${h.fail7}, không trừ lượt)</em></span>
+        <button type="button" class="btn btn-quiet" data-f="story">📋 Chép giải thích cho khách</button>
+      </div>
+      <details class="x-list"><summary>Xem lịch sử chi tiết (60 ngày)</summary><ul>${ev || '<li class="muted">Chưa có.</li>'}</ul></details>`;
+    box.querySelector('[data-f="story"]').onclick = async e => {
+      const msg = exportStory(u, h);
+      try { await navigator.clipboard.writeText(msg); e.target.textContent = 'Đã chép ✓'; }
+      catch { prompt('Chép giải thích:', msg); }
+    };
+  } catch (e) {
+    box.innerHTML = /function|không tồn tại|Could not find/i.test(e.message || '')
+      ? '<p class="hint">Chưa bật mục lịch sử xuất video (cần chạy migration vt_export_history).</p>'
+      : `<p class="hint err">${esc(e.message)}</p>`;
+  }
 }
 
 // ---------- Giao dịch ngân hàng ----------

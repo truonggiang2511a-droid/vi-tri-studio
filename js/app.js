@@ -3397,6 +3397,20 @@ function progress(pct, text) {
 }
 let gating = false;
 let exportAudioCtx = null;
+// 30/11 (khách iPhone xuất 10 lần đều văng ở 50–75%, Giang: lần sau phải đỡ hơn): điện thoại văng giữa lúc xuất (gần như luôn
+// do hết RAM) → lần mở app sau tự chuyển 1080p sang 720p (khách đổi lại được ở mục Chất lượng) và nhắc mẹo khi bấm Xuất.
+// Máy tính, khách tự tắt trang, trang AI đạo diễn: không đổi gì.
+let crashTip = '';
+function afterCrash(c) {
+  if (!c || c.hide || c.app || c.dev === 'pc') return;
+  if (c.res >= 1000 && state.quality !== '720') {
+    state.quality = '720'; save(); setSeg('qualSeg', '720');
+    crashTip = 'Lần trước điện thoại bị văng khi xuất 1080p nên app chuyển sang 720p cho nhẹ (vẫn nét khi đăng TikTok, Zalo). Lượt chưa bị trừ. Muốn 1080p thì đổi ở mục Chất lượng.';
+  } else {
+    crashTip = 'Lần trước điện thoại bị văng khi đang xuất (lượt chưa bị trừ). Mẹo: tắt bớt app khác, giữ màn hình sáng, đừng chuyển app. Vẫn văng thì đăng nhập cùng tài khoản trên máy tính để xuất.';
+  }
+  setTimeout(() => toast(crashTip, 8000), 1500);
+}
 async function doExport() {
   if (!state.house) { toast('Nhập toạ độ căn nhà trước.'); return; }
   funnel(state.sample ? 'xuat_mau' : 'xuat');
@@ -3419,7 +3433,8 @@ async function doExport() {
   try { gate = await beginExport(state.house); }
   finally { gating = false; $('exportBtn').disabled = false; $('stepNext').disabled = false; }
   if (!gate) return;
-  if (gate.charged) toast(`Đã trừ 1 lượt, còn ${gate.profile.credits} lượt. Căn này còn ${gate.redo?.exports_left ?? 2} lần xuất lại không trừ lượt.`, 4500);
+  if (crashTip) { toast(crashTip + ' Lượt chỉ tính khi video xuất xong.', 9000); crashTip = ''; }
+  else if (gate.charged) toast(`Đã trừ 1 lượt, còn ${gate.profile.credits} lượt. Căn này còn ${gate.redo?.exports_left ?? 2} lần xuất lại không trừ lượt.`, 4500);
   else if (gate.pending && gate.mode !== 'reexport') toast('Đang xuất video. Lượt chỉ tính khi video xuất xong; lỗi hoặc huỷ thì không mất lượt.', 4500);
   else if (gate.mode === 'reexport' && gate.redo) toast(`Xuất lại không trừ lượt. Căn này còn ${gate.redo.exports_left} lần xuất lại.`, 3500);
   pause();
@@ -3514,7 +3529,7 @@ async function doExport() {
     else toast(chargeMsg + (coverFile ? 'Đã dựng xong video và ảnh bìa (nút "Lưu ảnh bìa" ngay dưới video).' : 'Đã dựng xong video.'), 4500);
     $('resultBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (e) {
-    if (!committed) exportFail(gate);   // chưa có video thành phẩm → không tính lượt
+    if (!committed) exportFail(gate, e.name === 'AbortError' ? 'huy' : 'loi ' + String(e.message || e).slice(0, 70));   // chưa có video thành phẩm → không tính lượt
     const keep = gate?.charged || gate?.mode === 'unlimited' && !gate?.pending ? ` Lượt đã trừ vẫn giữ: căn này còn ${gate.redo?.exports_left ?? 0} lần xuất lại không trừ lượt.`
       : gate?.pending && !committed && gate.mode !== 'reexport' ? ' Lượt chưa bị trừ.' : '';
     if (e.name === 'AbortError') toast('Đã huỷ xuất video.' + keep, keep ? 5000 : 2600);
@@ -5427,7 +5442,7 @@ function init() {
     if (v) { e.preventDefault(); location.href = '/dao-dien?c=' + encodeURIComponent(v); }
   });
   initInstall({ toast, onChange: () => {} });
-  xuatCheckCrash();   // lần xuất trước không kết thúc bình thường (văng / tắt trang) → đếm cho báo cáo 7h
+  afterCrash(xuatCheckCrash());   // lần xuất trước không kết thúc bình thường (văng / tắt trang) → đếm cho báo cáo 7h + xuất nhẹ hơn
   setAccountLocation(state.house);
   initLeads({ toast });
   initAccount({ toast }).then(() => {
