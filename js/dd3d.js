@@ -114,6 +114,7 @@ const QUAD = t => t * (2 - t);                // bản thử: cú lướt tới 
 const LIN = t => t;
 const POP = bezier(0.2, 1.6, 0.4, 1);         // bản thử: nhãn bật nảy (CSS .45s)
 const easeOut = t => 1 - Math.pow(1 - t, 3);
+const easeBack = t => { const c1 = 1.1, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };   // nảy nhẹ ~6% rồi về đúng 1
 const easeBounce = t => { const n = 7.5625, d = 2.75;
   return t < 1 / d ? n * t * t : t < 2 / d ? n * (t -= 1.5 / d) * t + 0.75 : t < 2.5 / d ? n * (t -= 2.25 / d) * t + 0.9375 : n * (t -= 2.625 / d) * t + 0.984375; };
 const mercX = lng => (lng + 180) / 360;
@@ -150,6 +151,12 @@ export function rectM(c, wM, hM, rotDeg = 0) {
   return [[-wM / 2, -hM / 2], [wM / 2, -hM / 2], [wM / 2, hM / 2], [-wM / 2, hM / 2], [-wM / 2, -hM / 2]]
     .map(([x, y]) => [c[0] + (x * cs + y * sn) / mx, c[1] + (-x * sn + y * cs) / my]);
 }
+// thu nhỏ vòng đa giác quanh trọng tâm (mái nhà nhỏ hơn thân)
+function shrinkRing(ring, f) {
+  const n = ring.length - 1, cx = ring.slice(0, n).reduce((a, p) => a + p[0], 0) / n, cy = ring.slice(0, n).reduce((a, p) => a + p[1], 0) / n;
+  return ring.map(p => [cx + (p[0] - cx) * f, cy + (p[1] - cy) * f]);
+}
+const mixHex = (a, b, u) => { const h = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)); const A = h(a), B = h(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * u).toString(16).padStart(2, '0')).join(''); };
 // đường gấp khúc đo theo mét → vị trí theo tỉ lệ quãng đường (đầu line chạy đều)
 function pathOf(pts) {
   const cum = [0];
@@ -600,6 +607,8 @@ export function createDirector3D({ width, height, story, overlay = null, lite = 
   const tl = buildTimeline(story);
   const H = story.house, SH = tl.shift, AO = tl.aOff ?? SH;
   const bird = !!story.bird;
+  // 6/12 (Giang, CHỈ admin thử): nhà trồi lên có mái, ngày→đêm lúc lượn quanh nhà, xe chạy trên đường thật; kiểu ghép app cũ (OPEN) không áp
+  const FX = !!story.fx && !OPEN;
   const routePts = p => (!bird && p.route && p.route.length > 1) ? p.route : [H, p.at];
   const poiPaths = (story.pois || []).map(p => pathOf(routePts(p)));
   const ancPaths = (story.anchors || []).map(a => pathOf(routePts(a)));
@@ -623,6 +632,11 @@ export function createDirector3D({ width, height, story, overlay = null, lite = 
     house: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon',
       coordinates: [story.lot ? story.lot.ring : story.footprint ? story.footprint.ring : FLAT_KINDS.has(story.kind) ? rectM(H, 0.1, 0.1) : rectM(H, 5, 20)] } } },
     train: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+    ...(FX ? {
+      roof: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [shrinkRing(story.footprint ? story.footprint.ring : rectM(H, 5, 20), 0.84)] } } },
+      cars: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      carlights: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+    } : {}),
   };
   const layers = [
     // vòng 9: phần mở đầu màu ảnh vệ tinh gần với nền "Vệ tinh rõ nét" của app cũ (tươi, rõ) để hoà hình sang phần sau không lệch màu
@@ -685,6 +699,12 @@ export function createDirector3D({ width, height, story, overlay = null, lite = 
     { id: 'house', type: 'fill-extrusion', source: 'house',
       paint: { 'fill-extrusion-color': story.lot?.green ? '#7fd18b' : GOLD, 'fill-extrusion-height': 0, 'fill-extrusion-opacity': story.lot ? 0.55 : 0.92,
         'fill-extrusion-vertical-gradient': true } },
+    ...(FX ? [
+      { id: 'roof', type: 'fill-extrusion', source: 'roof', paint: { 'fill-extrusion-color': '#b5654a', 'fill-extrusion-height': 0, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.95, 'fill-extrusion-vertical-gradient': true } },
+      { id: 'cars', type: 'fill-extrusion', source: 'cars', paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0.25, 'fill-extrusion-opacity': 0.96 } },
+      { id: 'carlights-g', type: 'circle', source: 'carlights', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3, 18, 15], 'circle-color': '#ffe9a8', 'circle-blur': 1, 'circle-opacity': 0, 'circle-pitch-alignment': 'map' } },
+      { id: 'carlights', type: 'circle', source: 'carlights', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 4], 'circle-color': '#fffbe6', 'circle-blur': 0.3, 'circle-opacity': 0, 'circle-pitch-alignment': 'map' } },
+    ] : []),
     { id: 'train', type: 'fill-extrusion', source: 'train', layout: { visibility: 'none' }, paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': 14, 'fill-extrusion-base': 3, 'fill-extrusion-opacity': 0.95 } },
   );
   // Mở đầu (15/11, Giang): khoanh sáng tỉnh/thành (viền đứt + phủ xanh nhạt, ngoài tỉnh tối đi) rồi xã/phường (phủ vàng nổi lên,
@@ -995,13 +1015,86 @@ export function createDirector3D({ width, height, story, overlay = null, lite = 
   }
   const sceneIdx = t => { const i = tl.scenes.findIndex(s => t < s.t1); return i < 0 ? tl.scenes.length - 1 : i; };
   const sceneAt = t => tl.scenes[sceneIdx(t)];
-  const houseH = t => (story.lot ? 2.2 : story.footprint ? story.footprint.height : FLAT_KINDS.has(story.kind) ? 0 : 11) * easeOut(clamp01((t - PIN_T - 0.2) / 0.9));
+  const BODY_H = story.lot ? 2.2 : story.footprint ? story.footprint.height : FLAT_KINDS.has(story.kind) ? 0 : 11;
+  // FX: thân nhà trồi lên 1,7 s có nảy nhẹ rồi mái dựng nốt 0,6 s; không FX giữ nguyên như cũ
+  const ROOF_H = FX && !story.lot && BODY_H > 0 ? Math.min(3.2, Math.max(1.6, BODY_H * 0.22)) : 0;
+  const bodyH = t => BODY_H * (FX ? easeBack(clamp01((t - PIN_T - 0.2) / 1.7)) : easeOut(clamp01((t - PIN_T - 0.2) / 0.9)));
+  const roofH = t => ROOF_H * easeOut(clamp01((t - PIN_T - 0.2 - 1.35) / 0.6));
+  const houseH = t => bodyH(t) + roofH(t);
   // 16/11 vòng 13: khối căn nhà / tấm lô chỉ hiện tới hết cảnh căn nhà (kể cả đoạn lùi ra trung cảnh), sang cảnh sau mờ dần 1 s;
   // kiểu ghép app cũ (OPEN): mờ hẳn trước chỗ nối vì phần vẽ kiểu app cũ không có khối
   const HS = tl.scenes.find(s => s.kind === 'house' || s.kind === 'lot');
   const houseVis = t => !HS ? 0 : OPEN ? 1 - clamp01((t - (HS.t1 - 2.4)) / 1.6) : 1 - clamp01((t - HS.t1) / 1.0);
   const HOUSE_OP = story.lot ? 0.55 : 0.92;
   let houseOpSet = -1;
+
+  // ---- 6/12 hiệu ứng thử (admin): ngày → đêm quanh căn nhà + xe chạy trên đường thật ----------------------------------------
+  // đêm: bắt đầu ~30% vòng lượn, lên hết sau 3,5 s, tắt trong 1,8 s cuối cảnh căn nhà (các cảnh sau như cũ, không đổi gì)
+  const NIGHT_A = HS ? HS.t0 + Math.max(2, (HS.t1 - HS.t0 - (HS.mid || 0)) * 0.3) : 0;
+  const nightAt = t => !FX || !HS ? 0 : clamp01((t - NIGHT_A) / 3.5) * (1 - clamp01((t - (HS.t1 - 1.8)) / 1.8));
+  const smooth = x => x * x * (3 - 2 * x);
+  const nq = t => Math.round(smooth(nightAt(t)) * 25) / 25;   // lượng tử hoá để không gọi setPaintProperty mỗi khung
+  let nightSet = -1;
+  function setNight(t) {
+    const n = nq(t);
+    if (n === nightSet) return;
+    nightSet = n;
+    map.setPaintProperty('sat', 'raster-brightness-max', 0.78 * (1 - 0.6 * n));
+    map.setPaintProperty('sat', 'raster-saturation', 0.15 - 0.42 * n);
+    map.setPaintProperty('sat', 'raster-contrast', 0.08 + 0.14 * n);
+    map.setPaintProperty('roads', 'line-opacity', 0.55 + 0.4 * n);
+    if (!story.lot) map.setPaintProperty('house', 'fill-extrusion-color', mixHex(GOLD, '#ffe7a6', n));
+    map.setPaintProperty('carlights-g', 'circle-opacity', 0.75 * n);
+    map.setPaintProperty('carlights', 'circle-opacity', n);
+  }
+  // xe: chạy trên các đường đi thật (nhà → trục đường / tiện ích), mỗi đường 3 xe (2 chiều), tối đa 700 m kể từ nhà rồi biến mất êm và quay lại từ đầu
+  const CAR_COLS = ['#e8453c', '#f4f4f4', '#2f7de1', '#f2b705', '#2b2f36', '#38b26b'];
+  const carPaths = !FX || bird ? [] : [...rcPaths, ...poiPaths.slice(0, 3), apPath].filter(p => p && p.len > 90).slice(0, 5);
+  const CAR_T0 = PIN_T - 0.6, CAR_T1 = HS ? HS.t1 + 0.8 : 0;
+  function setCars(t) {
+    const src = map.getSource('cars'), lsrc = map.getSource('carlights');
+    if (!src) return;
+    const feats = [], lights = [];
+    const on = carPaths.length && t >= CAR_T0 && t <= CAR_T1;
+    if (on) {
+      const grow = clamp01((t - CAR_T0) / 0.8) * clamp01((CAR_T1 - t) / 0.8);
+      carPaths.forEach((P, i) => {
+        const L = Math.min(P.len, 700);
+        for (let c = 0; c < 3; c++) {
+          const v = 9 + 2.2 * c + (i % 2), dir = c % 2 ? -1 : 1, d = ((t - CAR_T0) * v + (i * 53 + c * 97)) % L;
+          const dist = dir > 0 ? d : L - d, edge = clamp01(Math.min(d, L - d) / 30);
+          const p0 = pointAt(P, dist / P.len), p1 = pointAt(P, Math.max(0, Math.min(P.len, dist + 4 * dir)) / P.len);
+          const hd = bearingGeo(p0.pt, p1.pt), pos = offM(p0.pt, 1.7, hd + 90);
+          const h = 1.7 * edge * grow;
+          if (h < 0.05) continue;
+          feats.push({ type: 'Feature', properties: { c: CAR_COLS[(i * 3 + c) % CAR_COLS.length], h }, geometry: { type: 'Polygon', coordinates: [rectM(pos, 1.9, 4.4, hd)] } });
+          lights.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: offM(pos, 2.4, hd) } });
+        }
+      });
+    }
+    const key = feats.length ? feats.map(f => f.geometry.coordinates[0][0][0].toFixed(7)).join('|') : 'off';
+    if (key === carKey) return;
+    carKey = key;
+    src.setData({ type: 'FeatureCollection', features: feats });
+    lsrc?.setData({ type: 'FeatureCollection', features: lights });
+  }
+  let carKey = '';
+  // lớp 2D: phủ xanh đêm + quầng sáng ấm quanh căn nhà
+  function fxOverlay(ctx, t) {
+    const n = smooth(nightAt(t));
+    if (n < 0.02) return;
+    ctx.save();
+    ctx.fillStyle = `rgba(10,22,66,${0.3 * n})`; ctx.fillRect(0, 0, width, height);
+    const hv = houseVis(t);
+    if (hv > 0.02) {
+      const [x, y] = proj(H), q = proj(offM(H, 20, map.getBearing() + 90)), pxm = Math.hypot(q[0] - x, q[1] - y) / 20;
+      const lift = houseH(t) * 0.5 * pxm * Math.sin(map.getPitch() * Math.PI / 180), R = Math.max(40 * k, Math.min(width * 0.5, 26 * pxm));
+      const g = ctx.createRadialGradient(x, y - lift, 0, x, y - lift, R);
+      g.addColorStop(0, `rgba(255,205,110,${0.62 * n * hv})`); g.addColorStop(0.5, `rgba(255,170,70,${0.22 * n * hv})`); g.addColorStop(1, 'rgba(255,150,40,0)');
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - R, y - lift - R, R * 2, R * 2);
+    }
+    ctx.restore();
+  }
 
   // tiến độ vẽ từng đường tại t (0..1)
   function routeProg(t) {
@@ -1144,7 +1237,15 @@ export function createDirector3D({ width, height, story, overlay = null, lite = 
     const c = camAt(t);
     map.jumpTo({ center: c.c, zoom: c.z, pitch: c.p, bearing: c.b, ...(OPEN ? { padding: { top: c.pad || 0, bottom: 0, left: 0, right: 0 } } : {}) });
     const hv = houseVis(t), hop = Math.round(HOUSE_OP * hv * 50) / 50;
-    map.setPaintProperty('house', 'fill-extrusion-height', hv > 0 ? houseH(t) : 0);
+    map.setPaintProperty('house', 'fill-extrusion-height', hv > 0 ? bodyH(t) : 0);
+    if (FX) {
+      const rh = hv > 0 && !story.lot ? roofH(t) : 0, bh = bodyH(t);
+      map.setPaintProperty('roof', 'fill-extrusion-base', rh > 0.01 ? bh : 0);
+      map.setPaintProperty('roof', 'fill-extrusion-height', rh > 0.01 ? bh + rh : 0);
+      map.setPaintProperty('roof', 'fill-extrusion-opacity', Math.round(0.95 * hv * 50) / 50);
+      setNight(t);
+      setCars(t);
+    }
     if (hop !== houseOpSet) { houseOpSet = hop; map.setPaintProperty('house', 'fill-extrusion-opacity', hop); }
     setRoutes(t);
     setZones(t);
@@ -1165,7 +1266,7 @@ export function createDirector3D({ width, height, story, overlay = null, lite = 
       const tick = () => {
         let ok = false;
         try { ok = glBack && map.isStyleLoaded(); } catch { ok = false; }
-        if (ok) { glLost = false; glBack = false; houseOpSet = -1; return res(true); }
+        if (ok) { glLost = false; glBack = false; houseOpSet = -1; nightSet = -1; carKey = ''; return res(true); }
         if (performance.now() - t0 > ms) return res(false);
         setTimeout(tick, 100);
       };
@@ -2176,6 +2277,7 @@ export function createDirector3D({ width, height, story, overlay = null, lite = 
   function draw(ctx, t) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(map.getCanvas(), 0, 0, width, height);
+    if (FX) fxOverlay(ctx, t);
     const s = sceneAt(t), pr = routeProg(t);
     // Nhãn ghim của khung này — CHỈ điểm đang nói (điểm cũ còn chấm ghim, không còn thẻ biểu tượng chồng lên nhau);
     // đặt chỗ TRƯỚC để chữ in trên mặt đất né ô nhãn

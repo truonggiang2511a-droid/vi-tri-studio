@@ -100,6 +100,10 @@ function poiLine(p, buyer, i) {
 // story cho dd3d từ dữ liệu thật
 // S = { house:{lat,lng}, pois, streets, admin/area, roads, routes: {id: route}, anchors: [...], infra: {...}, ward, province }
 // L = thông tin tin đăng (parseListing), buyer, edits = { order: [id…], removed: [id…], added: [id…], lines: {key: text} }
+// Hiệu ứng thử nghiệm chỉ mở cho tài khoản admin (dao-dien.js gọi sau khi kiểm tra đăng nhập)
+let FX_ADMIN = false;
+export const setFxAdmin = on => { FX_ADMIN = !!on; };
+
 export function buildStory(S, L, buyer, edits = {}) {
   const kind = L.kind || 'nhapho';
   const H = [S.house.lng, S.house.lat];
@@ -600,6 +604,8 @@ export function buildStory(S, L, buyer, edits = {}) {
     full, cluster, orbit, flow: radar ? 'radar' : 'lanluot', engine: OLD ? 'old' : '3d', oldR, statsInCta: false, ctaKey, ctaMode, cta: ctaAsk, area,
     // mở đầu từ quả địa cầu bay xuống tỉnh (mặc định bật, khách tắt ở "Sửa video")
     globe: edits.globe !== false,
+    // 6/12: hiệu ứng thử nghiệm (nhà trồi lên · ngày→đêm · xe chạy) — CHỈ admin (setFxAdmin) và không áp cho kiểu ghép app cũ
+    fx: FX_ADMIN && edits.fx !== false && !OLD,
     labelStyle: ['trang', 'kinh', 'mau'].includes(edits.labelStyle) ? edits.labelStyle : 'trang', ctaSub: `để nhận thông tin chi tiết về sản phẩm`, ctaLong: `${ctaAsk} nhận thông tin`,
     style: styleOf(kind, buyer), bird: !!edits.bird,
     watermark: edits.watermark || '', showKind, captions, phone, rent: RENT, priceLabel: RENT ? 'GIÁ THUÊ' : 'GIÁ BÁN',

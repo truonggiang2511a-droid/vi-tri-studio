@@ -6,7 +6,7 @@ import { parseCoords, haversineKm } from './geo.js';
 import { scanArea, routeTo, pickHubs, loadHubFx, simplifyLine, CATEGORIES, loadZones, loadInfra, metroBuildNear, placesNear, guessCategory } from './data.js';
 import { HUBS } from './hubs.js';
 import { parseListing, summaryChips, KINDS } from './dd-parse.js';
-import { BUYERS, suggestBuyer, buildStory, MUSIC_LIB, AUTO_TONE, popText, heroIndex, ctaKeyOf } from './dd-agent.js';
+import { BUYERS, suggestBuyer, buildStory, setFxAdmin, MUSIC_LIB, AUTO_TONE, popText, heroIndex, ctaKeyOf } from './dd-agent.js';
 import { createDirector3D, CAT3D, kmBetween, fmtKm, fmtSub, shortName, fmtMin } from './dd3d.js';
 import { rpc } from './account.js';
 import { SB_URL, SB_KEY } from './sb.js';
@@ -641,6 +641,7 @@ async function initVoicePick() {
   let login = '';
   try { login = (await rpc('vt_me', { p_token: token(), p_lat: null, p_lng: null }))?.profile?.login; } catch { return; }
   if (!voiceAdmin(login)) return;
+  setFxAdmin(true); $('fxRow').hidden = false; $('fx').checked = S.edits.fx !== false;   // hiệu ứng thử nghiệm: chỉ admin
   setVoice(initialVoice(), false);
   voiceList = await listVoices();
   fillVoices();
@@ -1565,6 +1566,7 @@ function buildSnap() {
 
 // ---------- gắn sự kiện ----------
 $('full').onchange = () => { S.edits.full = $('full').checked; edited(); };
+$('fx').onchange = () => { S.edits.fx = $('fx').checked ? undefined : false; edited(); };
 $('globe').onchange = () => { S.edits.globe = $('globe').checked ? undefined : false; edited(); };
 $('priceEnd').onchange = () => { S.edits.priceEnd = $('priceEnd').checked ? undefined : false; edited(); };
 $('flow').onchange = () => { S.edits.flow = $('flow').value === 'lanluot' ? 'lanluot' : undefined; edited(); };
@@ -1644,6 +1646,6 @@ fetch('/api/config').then(r => (r.ok ? r.json() : null)).then(c => setImageryTok
 onTileSource(k => funnel('o_' + k));
 xuatCheckCrash();   // lần xuất trước không kết thúc bình thường (văng / tắt trang) → đếm cho báo cáo 7h
 funnel('dd_vao');   // phễu nội bộ AI đạo diễn: dd_nut (app cũ) → dd_vao → dd_agent → dd_xuat → dd_xuat_xong / dd_xuat_loi (không gửi Meta/TikTok)
-window.__dd = { S, get story() { return story; }, get dir() { return dir; }, rebuild, exportVideo, setHouse, addPhotos, lines: () => story ? allLines(story) : [],
+window.__dd = { ...(/^(localhost|127.0.0.1)$/.test(location.hostname) ? { setFxAdmin } : {}), S, get story() { return story; }, get dir() { return dir; }, rebuild, exportVideo, setHouse, addPhotos, lines: () => story ? allLines(story) : [],
   sync: { get proj() { return proj; }, buildSnap: () => story && buildSnap(), pollOnce },
   ...(DEV ? { exportSource: (w, h) => exportSource(w, h, story) } : {}) };
